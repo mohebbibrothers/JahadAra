@@ -1,0 +1,873 @@
+"""
+Base Django settings for JahadAra project.
+
+این فایل شامل تنظیمات مشترک بین تمام environmentها است.
+فایل‌های development.py و production.py فقط overrideهای مخصوص خود را
+روی همین تنظیمات پایه اعمال می‌کنند.
+
+اصول طراحی:
+- تمام تنظیمات حساس از environment variable خوانده می‌شوند (via python-decouple).
+- هیچ secret در کد hardcode نشده است.
+- ساختار فایل به بخش‌های مجزا تقسیم شده برای خوانایی و نگهداری آسان.
+- هر بخش با header مشخص جدا شده است.
+- تنظیمات Docker-compatible هستند — هم با Docker هم بدون آن کار می‌کنند.
+"""
+
+from datetime import timedelta
+from pathlib import Path
+
+from celery.schedules import crontab
+from decouple import Csv, config
+
+from config.observability import bootstrap_observability
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+# ============================================================================
+# Security
+# ============================================================================
+
+SECRET_KEY = config("SECRET_KEY", default="change-me")
+DEBUG = config("DEBUG", default=True, cast=bool)
+ALLOWED_HOSTS = config(
+    "ALLOWED_HOSTS",
+    default="127.0.0.1,localhost",
+    cast=Csv(),
+)
+
+# ============================================================================
+# Applications
+# ============================================================================
+
+DJANGO_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+]
+
+THIRD_PARTY_APPS = [
+    "rest_framework",
+    "django_filters",
+    "corsheaders",
+    "drf_spectacular",
+    "rest_framework_simplejwt.token_blacklist",
+]
+
+LOCAL_APPS = [
+    "apps.core.apps.CoreConfig",
+    "apps.authentication.apps.AuthenticationConfig",
+    "apps.audit_logs.apps.AuditLogsConfig",
+    "apps.notifications.apps.NotificationsConfig",
+    "apps.madadkar.apps.MadadkarConfig",
+    "apps.support_desk.apps.SupportDeskConfig",
+]
+INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+
+# ============================================================================
+# Middleware
+# ============================================================================
+
+MIDDLEWARE = [
+    "apps.core.middleware.RequestIDMiddleware",
+    "apps.core.middleware.PrometheusMetricsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+# ============================================================================
+# Database
+# ============================================================================
+
+DATABASE_PATH = config(
+    "DATABASE_PATH",
+    default=str(BASE_DIR / "db.sqlite3"),
+)
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": DATABASE_PATH,
+    },
+}
+
+# ============================================================================
+# Password validation
+# ============================================================================
+
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+    },
+]
+
+# ============================================================================
+# Internationalization
+# ============================================================================
+
+LANGUAGE_CODE = "fa-ir"
+TIME_ZONE = "Asia/Tehran"
+USE_I18N = True
+USE_TZ = True
+
+# ============================================================================
+# Static & Media
+# ============================================================================
+
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+MEDIA_STORAGE_BACKEND = config("MEDIA_STORAGE_BACKEND", default="local").strip().lower()
+FILE_SCAN_PROVIDER = config("FILE_SCAN_PROVIDER", default="extension_blocklist").strip().lower()
+
+AUDIT_LOG_ARCHIVE_ROOT = config("AUDIT_LOG_ARCHIVE_ROOT", default=str(BASE_DIR / "audit_exports"))
+AUDIT_LOG_RETENTION_DAYS = config("AUDIT_LOG_RETENTION_DAYS", default=2555, cast=int)
+AUDIT_LOG_LEGAL_HOLD_ENABLED = config("AUDIT_LOG_LEGAL_HOLD_ENABLED", default=True, cast=bool)
+AUDIT_LOG_RETENTION_DELETE_ENABLED = config("AUDIT_LOG_RETENTION_DELETE_ENABLED", default=False, cast=bool)
+AUDIT_LOG_EXPORT_MAX_RECORDS = config("AUDIT_LOG_EXPORT_MAX_RECORDS", default=100000, cast=int)
+
+MADADKAR_RISK_HIGH_AMOUNT_NEW_USER_THRESHOLD = config("MADADKAR_RISK_HIGH_AMOUNT_NEW_USER_THRESHOLD", default=50_000_000, cast=int)
+MADADKAR_RISK_PAYMENT_FAILURE_SPIKE_THRESHOLD = config("MADADKAR_RISK_PAYMENT_FAILURE_SPIKE_THRESHOLD", default=3, cast=int)
+MADADKAR_RISK_IP_DISTINCT_USERS_THRESHOLD = config("MADADKAR_RISK_IP_DISTINCT_USERS_THRESHOLD", default=3, cast=int)
+MADADKAR_RISK_REFUND_VELOCITY_THRESHOLD = config("MADADKAR_RISK_REFUND_VELOCITY_THRESHOLD", default=3, cast=int)
+MADADKAR_RISK_CAMPAIGN_REFUND_SPIKE_THRESHOLD = config("MADADKAR_RISK_CAMPAIGN_REFUND_SPIKE_THRESHOLD", default=5, cast=int)
+MADADKAR_RISK_ADJUSTMENT_RATIO_THRESHOLD = config("MADADKAR_RISK_ADJUSTMENT_RATIO_THRESHOLD", default=0.25, cast=float)
+
+AWS_ACCESS_KEY_ID = config("AWS_ACCESS_KEY_ID", default="")
+AWS_SECRET_ACCESS_KEY = config("AWS_SECRET_ACCESS_KEY", default="")
+AWS_STORAGE_BUCKET_NAME = config("AWS_STORAGE_BUCKET_NAME", default="")
+AWS_S3_REGION_NAME = config("AWS_S3_REGION_NAME", default="")
+AWS_S3_ENDPOINT_URL = config("AWS_S3_ENDPOINT_URL", default="")
+AWS_S3_CUSTOM_DOMAIN = config("AWS_S3_CUSTOM_DOMAIN", default="")
+AWS_S3_OBJECT_PARAMETERS = {"CacheControl": "max-age=86400"}
+AWS_QUERYSTRING_AUTH = True
+AWS_DEFAULT_ACL = None
+
+if MEDIA_STORAGE_BACKEND == "s3":
+    STORAGES = {
+        "default": {"BACKEND": "apps.core.storage.PrivateMediaStorage"},
+        "public_media": {"BACKEND": "apps.core.storage.PublicMediaStorage"},
+        "private_media": {"BACKEND": "apps.core.storage.PrivateMediaStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+else:
+    STORAGES = {
+        "default": {"BACKEND": "apps.core.storage.LocalPublicMediaStorage"},
+        "public_media": {"BACKEND": "apps.core.storage.LocalPublicMediaStorage"},
+        "private_media": {"BACKEND": "apps.core.storage.LocalPrivateMediaStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ============================================================================
+# Performance Contracts
+# ============================================================================
+
+DEFAULT_PERFORMANCE_BUDGET_MS = config("DEFAULT_PERFORMANCE_BUDGET_MS", default=1000, cast=int)
+DB_QUERY_TELEMETRY_ENABLED = config("DB_QUERY_TELEMETRY_ENABLED", default=True, cast=bool)
+DB_SLOW_QUERY_THRESHOLD_MS = config("DB_SLOW_QUERY_THRESHOLD_MS", default=100, cast=int)
+DB_QUERY_COUNT_WARNING_THRESHOLD = config("DB_QUERY_COUNT_WARNING_THRESHOLD", default=50, cast=int)
+DB_TOTAL_QUERY_TIME_WARNING_MS = config("DB_TOTAL_QUERY_TIME_WARNING_MS", default=500, cast=int)
+PERFORMANCE_CONTRACTS = {
+    "/api/v1/health/*": 250,
+    "/api/v1/metrics/": 500,
+    "/api/v1/admin/*": 2000,
+    "/api/v1/audit-logs/*": 2000,
+    "/api/v1/madadkar/admin/*": 2500,
+    "/api/v1/support/admin/*": 2500,
+}
+
+# ============================================================================
+# Django REST Framework
+# ============================================================================
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticated",
+    ),
+    "DEFAULT_FILTER_BACKENDS": (
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ),
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_RENDERER_CLASSES": (
+        "rest_framework.renderers.JSONRenderer",
+    ),
+    "EXCEPTION_HANDLER": "apps.core.exceptions.custom_exception_handler",
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/min",
+        "user": "120/min",
+        "auth_login": "10/min",
+        "auth_register": "5/min",
+        "auth_otp_request": "3/min",
+        "auth_otp_verify": "10/min",
+        "auth_otp_ip": "10/min",
+        "auth_password_reset": "3/min",
+        "madadkar_browse_anon": "60/min",
+        "madadkar_browse_user": "120/min",
+        "madadkar_participate": "10/min",
+        "madadkar_payment_verify": "30/min",
+        "support_ticket_create": "5/hour",
+        "support_ticket_message": "30/hour",
+        "support_attachment_upload": "20/hour",
+        "support_suggest": "20/hour",
+        "support_user_browse": "120/min",
+    },
+}
+
+# ============================================================================
+# JWT
+# ============================================================================
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(days=1),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+# ============================================================================
+# CORS
+# ============================================================================
+
+CORS_ALLOW_ALL_ORIGINS = True
+
+# ============================================================================
+# Swagger / OpenAPI (drf-spectacular)
+# ============================================================================
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "جهادآرا — API Documentation",
+    "DESCRIPTION": (
+        "## مستندات API پروژه جهادآرا\n\n"
+        "این داکیومنت تمام endpointهای backend پروژه جهادآرا را شامل می‌شود.\n\n"
+        "---\n\n"
+        "### 🏗 معماری پاسخ‌ها\n\n"
+        "تمام پاسخ‌های موفق در یک **envelope استاندارد** قرار می‌گیرند:\n\n"
+        "```json\n"
+        "{\n"
+        '  "success": true,\n'
+        '  "status_code": 200,\n'
+        '  "message": "عملیات با موفقیت انجام شد.",\n'
+        '  "data": { ... }\n'
+        "}\n"
+        "```\n\n"
+        "تمام پاسخ‌های ناموفق نیز فرمت یکسانی دارند:\n\n"
+        "```json\n"
+        "{\n"
+        '  "success": false,\n'
+        '  "status_code": 400,\n'
+        '  "message": "درخواست نامعتبر است.",\n'
+        '  "errors": { ... }\n'
+        "}\n"
+        "```\n\n"
+        "---\n\n"
+        "### 🔐 احراز هویت (نسخه ۲ — چندشناسه‌ای)\n\n"
+        "این API از **JWT (JSON Web Token)** و **سیستم احراز هویت چندشناسه‌ای** "
+        "استفاده می‌کند.\n\n"
+        "**روش‌های ثبت‌نام و ورود:**\n"
+        "- ثبت‌نام با **ایمیل یا شماره موبایل** از طریق `/api/v1/auth/signup/request/`\n"
+        "- ورود با **رمز عبور** از طریق `/api/v1/auth/login/password/`\n"
+        "- ورود با **کد یکبارمصرف** از طریق `/api/v1/auth/login/otp/request/`\n"
+        "- بروزرسانی توکن با `/api/v1/auth/token/refresh/`\n\n"
+        "**مدیریت شناسه:**\n"
+        "- اتصال شناسه ثانویه (ایمیل یا موبایل) از طریق "
+        "`/api/v1/auth/identifiers/add/request/`\n"
+        "- تغییر شناسه اصلی از طریق `/api/v1/auth/identifiers/make-primary/`\n\n"
+        "> ⚠️ endpointهای نسخه ۱ (مثل `/register/` و `/login/`) هنوز فعال هستند "
+        "ولی **منسوخ شده‌اند** و در نسخه‌های آینده حذف خواهند شد.\n\n"
+        "---\n\n"
+        "### 📦 ماژول‌های پروژه\n\n"
+        "- **احراز هویت** — ثبت‌نام چندشناسه‌ای، ورود، مدیریت شناسه، بازیابی رمز\n"
+        "- **گزارشات مردمی** — ثبت گزارش و مدیریت موضوعات\n"
+        "- **جهاد تبیین** — همگام‌سازی محتوا از منبع خارجی و نمایش گالری\n"
+        "- **جایزه‌ای برای عدالت (R4J)** — پروفایل مجرمین، گزارشات تکمیلی و "
+        "جوایز اعلامی\n"
+        "- **مددکار** — مشارکت خیریه سهم‌محور با اتصال به درگاه پرداخت\n"
+        "- **لاگ فعالیت** — ثبت فعالیت‌های حساس سیستم\n\n"
+        "---\n\n"
+        "### 🚦 محدودیت‌های نرخ (Rate Limiting)\n\n"
+        "هر endpoint بسته به نوعش throttle مخصوص خود را دارد. در صورت برخورد به "
+        "`429 Too Many Requests`، چند ثانیه صبر کرده و دوباره تلاش کنید.\n\n"
+        "---\n\n"
+        "### 🛡 امنیت\n\n"
+        "- **Anti-abuse:** honeypot detection، global OTP guard، "
+        "constant-time responses\n"
+        "- **Timing-attack mitigation:** dummy hash path در "
+        "authentication backend\n"
+        "- **Enumeration-safe:** endpointهای forgot password و login OTP وجود یا "
+        "عدم وجود حساب را افشا نمی‌کنند\n"
+        "- **High-trust operations:** عملیات حساس مثل تعیین جایزه نیازمند احراز "
+        "هویت کامل (ایمیل + موبایل) و تکمیل پروفایل هستند\n"
+        "- **Payment safety:** رزرو سهم با select_for_update، idempotent verify، "
+        "expire خودکار تراکنش‌های راکد"
+    ),
+    "VERSION": "2.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "CONTACT": {
+        "name": "تیم توسعه جهادآرا",
+        "email": "m.h.mohebbi.1386@gmail.com",
+    },
+    "LICENSE": {
+        "name": "Iran_Cyber_MA",
+    },
+    "TAGS": [
+        {
+            "name": "احراز هویت — عمومی",
+            "description": (
+                "endpointهای عمومی احراز هویت شامل:\n"
+                "- ثبت‌نام چندشناسه‌ای (ایمیل / موبایل)\n"
+                "- ورود با رمز عبور یا کد یکبارمصرف\n"
+                "- بازیابی رمز عبور\n"
+                "- endpointهای منسوخ نسخه ۱ (deprecated)"
+            ),
+        },
+        {
+            "name": "احراز هویت — کاربر",
+            "description": (
+                "endpointهای مخصوص کاربر لاگین کرده:\n"
+                "- مشاهده و ویرایش پروفایل\n"
+                "- مدیریت شناسه‌ها (اتصال، تأیید، تغییر اصلی)\n"
+                "- تغییر رمز عبور\n"
+                "- خروج"
+            ),
+        },
+        {
+            "name": "احراز هویت — مدیریت",
+            "description": "endpointهای مدیریتی کاربران (فقط ادمین)",
+        },
+        {
+            "name": "گزارشات مردمی — عمومی",
+            "description": "ثبت گزارش و مشاهده موضوعات (بدون نیاز به لاگین)",
+        },
+        {
+            "name": "گزارشات مردمی — موضوعات (مدیریت)",
+            "description": "CRUD کامل موضوعات گزارش (فقط ادمین)",
+        },
+        {
+            "name": "گزارشات مردمی — گزارشات (مدیریت)",
+            "description": (
+                "مدیریت گزارش‌های دریافتی و تغییر وضعیت آن‌ها (فقط ادمین)"
+            ),
+        },
+        {
+            "name": "تبیین — عمومی",
+            "description": "نمایش محتواهای جهاد تبیین در سایت (با cache بهینه)",
+        },
+        {
+            "name": "تبیین — مدیریت",
+            "description": (
+                "مدیریت محتواها و اجرای دستی همگام‌سازی (فقط ادمین)"
+            ),
+        },
+        {
+            "name": "لاگ فعالیت — مدیریت",
+            "description": (
+                "مشاهده و جستجوی لاگ‌های فعالیت سیستم (فقط ادمین)"
+            ),
+        },
+        {
+            "name": "جایزه‌ای برای عدالت — عمومی",
+            "description": (
+                "نمایش پروفایل مجرمین منتشرشده به همراه جوایز اعلامی "
+                "(بدون نیاز به لاگین)"
+            ),
+        },
+        {
+            "name": "جایزه‌ای برای عدالت — کاربر",
+            "description": (
+                "ارسال گزارش تکمیلی برای پروفایل مجرمین "
+                "(نیازمند احراز هویت پایه)"
+            ),
+        },
+        {
+            "name": "جایزه‌ای برای عدالت — تعیین جایزه",
+            "description": (
+                "تعیین، ویرایش و درخواست لغو جایزه برای مجرمین "
+                "(نیازمند احراز هویت کامل و تکمیل پروفایل)"
+            ),
+        },
+        {
+            "name": "جایزه‌ای برای عدالت — مدیریت",
+            "description": (
+                "مدیریت کامل پروفایل مجرمین، بررسی گزارشات و "
+                "تأیید درخواست‌های لغو (فقط ادمین)"
+            ),
+        },
+        {
+            "name": "مددکار — عمومی",
+            "description": (
+                "نمایش حرکت‌های خیریه و مددکاران به صورت عمومی "
+                "(بدون نیاز به لاگین)"
+            ),
+        },
+        {
+            "name": "مددکار — کاربر",
+            "description": (
+                "مشارکت در حرکت‌ها از طریق خرید سهم و پرداخت "
+                "(نیازمند لاگین معمولی)"
+            ),
+        },
+        {
+            "name": "مددکار — مدیریت (مددکاران)",
+            "description": "CRUD کامل نهادهای میزبان حرکت‌ها (فقط ادمین)",
+        },
+        {
+            "name": "مددکار — مدیریت (حرکت‌ها)",
+            "description": (
+                "ایجاد، انتشار، بستن و مدیریت کامل حرکت‌های خیریه "
+                "و گالری تصاویر آن‌ها (فقط ادمین)"
+            ),
+        },
+        {
+            "name": "مددکار — مدیریت (تحلیل و گزارش)",
+            "description": (
+                "مشاهده جزئیات مشارکت‌کنندگان، رتبه‌بندی و خروجی Excel "
+                "حرفه‌ای از پرداخت‌های هر حرکت (فقط ادمین)"
+            ),
+        },
+    ],
+    "SERVERS": [
+        {
+            "url": "http://127.0.0.1:8000",
+            "description": "محیط توسعه (Local Development)",
+        },
+    ],
+    "SWAGGER_UI_SETTINGS": {
+        "deepLinking": True,
+        "persistAuthorization": True,
+        "displayOperationId": False,
+        "defaultModelsExpandDepth": 1,
+        "defaultModelExpandDepth": 2,
+        "docExpansion": "none",
+        "filter": True,
+        "tryItOutEnabled": True,
+        "tagsSorter": "alpha",
+        "operationsSorter": "alpha",
+    },
+    "REDOC_UI_SETTINGS": {
+        "lazyRendering": True,
+        "hideHostname": False,
+        "expandResponses": "200,201",
+        "pathInMiddlePanel": True,
+        "theme": {
+            "colors": {
+                "primary": {
+                    "main": "#1976D2",
+                },
+            },
+        },
+    },
+    "SCHEMA_PATH_PREFIX": r"/api/v[0-9]+/",
+    "SCHEMA_PATH_PREFIX_TRIM": False,
+    "COMPONENT_SPLIT_REQUEST": False,
+    "COMPONENT_NO_READ_ONLY_REQUIRED": False,
+    "ENUM_NAME_OVERRIDES": {
+        "AuthGenderEnum": "apps.authentication.choices.Gender",
+        "AuthRiskSignalTypeEnum": "apps.authentication.choices.AuthRiskSignalType",
+        "RiskReviewStatusEnum": (
+            ("reviewed", "بررسی‌شده"),
+            ("dismissed", "ردشده"),
+            ("escalated", "ارجاع‌شده"),
+        ),
+        "RiskSignalStatusEnum": (
+            ("open", "باز"),
+            ("reviewed", "بررسی‌شده"),
+            ("dismissed", "ردشده"),
+            ("escalated", "ارجاع‌شده"),
+        ),
+        "AuthUserRoleEnum": "apps.authentication.choices.UserRole",
+        "AuthOTPPurposeEnum": "apps.authentication.choices.OTPPurpose",
+        "AuthPrimaryIdentifierKindEnum": "apps.authentication.models.PrimaryIdentifierKind",
+        "NotificationChannelEnum": "apps.notifications.choices.NotificationChannel",
+        "NotificationEventStatusEnum": "apps.notifications.choices.NotificationEventStatus",
+        "NotificationDeliveryStatusEnum": "apps.notifications.choices.NotificationDeliveryStatus",
+        "MadadkarCampaignStatusEnum": "apps.madadkar.choices.CampaignStatus",
+        "MadadkarParticipationStatusEnum": "apps.madadkar.choices.ParticipationStatus",
+        "MadadkarPaymentStatusEnum": "apps.madadkar.choices.PaymentStatus",
+        "MadadkarRefundReasonEnum": "apps.madadkar.choices.RefundReason",
+        "MadadkarRefundStatusEnum": "apps.madadkar.choices.RefundStatus",
+        "MadadkarFinancialAdjustmentTypeEnum": "apps.madadkar.choices.FinancialAdjustmentType",
+        "MadadkarFinancialAdjustmentStatusEnum": "apps.madadkar.choices.FinancialAdjustmentStatus",
+        "MadadkarDisbursementStatusEnum": "apps.madadkar.choices.DisbursementStatus",
+        "MadadkarRiskSignalTypeEnum": "apps.madadkar.choices.MadadkarRiskSignalType",
+        "MadadkarRiskSeverityEnum": "apps.madadkar.choices.MadadkarRiskSeverity",
+        "MadadkarReconciliationStatusEnum": "apps.madadkar.choices.ReconciliationStatus",
+        "MadadkarReconciliationItemStatusEnum": "apps.madadkar.choices.ReconciliationItemStatus",
+        "MadadkarPaymentEventKindEnum": "apps.madadkar.choices.PaymentEventKind",
+        "MadadkarFinancialControlSeverityEnum": "apps.madadkar.choices.FinancialControlSeverity",
+        "SupportTicketStatusEnum": "apps.support_desk.choices.TicketStatus",
+        "SupportTicketPriorityEnum": "apps.support_desk.choices.TicketPriority",
+        "SupportTicketSeverityEnum": "apps.support_desk.choices.TicketSeverity",
+        "SupportAttachmentKindEnum": "apps.support_desk.choices.AttachmentKind",
+        "SupportAttachmentVisibilityEnum": "apps.support_desk.choices.AttachmentVisibility",
+        "SupportDuplicateReviewStatusEnum": "apps.support_desk.choices.DuplicateReviewStatus",
+        "SupportTicketChannelEnum": "apps.support_desk.choices.TicketChannel",
+        "SupportTicketMessageTypeEnum": "apps.support_desk.choices.TicketMessageType",
+        "SupportTagSourceEnum": "apps.support_desk.choices.TagSource",
+        "SupportSLAEventTypeEnum": "apps.support_desk.choices.SLAEventType",
+        "SupportKnowledgeArticleStatusEnum": "apps.support_desk.choices.KnowledgeArticleStatus",
+        "HealthStatusEnum": ("ok", "error", "degraded"),
+    },
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+    ],
+    "DISABLE_ERRORS_AND_WARNINGS": False,
+    "ENFORCE_NON_BLANK_FIELDS": False,
+}
+
+# ============================================================================
+# Custom User & Authentication Backends
+# ============================================================================
+
+AUTH_USER_MODEL = "authentication.User"
+AUTHENTICATION_BACKENDS = [
+    "apps.authentication.backends.MultiIdentifierBackend",
+]
+
+# ============================================================================
+# Email
+# ============================================================================
+
+EMAIL_BACKEND = config(
+    "EMAIL_BACKEND",
+    default="apps.core.email_backends.ReadableConsoleEmailBackend",
+)
+EMAIL_HOST = config("EMAIL_HOST", default="smtp-relay.brevo.com")
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
+EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=15, cast=int)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+DEFAULT_FROM_EMAIL = config(
+    "DEFAULT_FROM_EMAIL",
+    default="noreply@jahadara.local",
+)
+
+# ============================================================================
+# Authentication / OTP
+# ============================================================================
+
+NOTIFICATIONS_ASYNC_DISPATCH = config("NOTIFICATIONS_ASYNC_DISPATCH", default=True, cast=bool)
+NOTIFICATIONS_EMAIL_ENABLED = config("NOTIFICATIONS_EMAIL_ENABLED", default=False, cast=bool)
+NOTIFICATIONS_SMS_ENABLED = config("NOTIFICATIONS_SMS_ENABLED", default=False, cast=bool)
+KINDNESS_MATCH_NOTIFICATION_THRESHOLD = config("KINDNESS_MATCH_NOTIFICATION_THRESHOLD", default=80, cast=int)
+
+OTP_PROVIDER = config("OTP_PROVIDER", default="email")
+OTP_EMAIL_PROVIDER = config("OTP_EMAIL_PROVIDER", default="django_email")
+OTP_SMS_PROVIDER = config("OTP_SMS_PROVIDER", default="console")
+SMS_API_URL = config("SMS_API_URL", default="")
+SMS_API_KEY = config("SMS_API_KEY", default="")
+SMS_SENDER = config("SMS_SENDER", default="")
+SMS_TIMEOUT_SECONDS = config("SMS_TIMEOUT_SECONDS", default=10, cast=int)
+LOGIN_URL = "/admin/login/"
+
+# ============================================================================
+# Shared Redis settings
+# ============================================================================
+
+REDIS_URL = config("REDIS_URL", default="redis://127.0.0.1:6379/1")
+
+# ============================================================================
+# Observability / Logging
+# ============================================================================
+
+LOG_FORMAT = config("LOG_FORMAT", default="text").strip().lower()
+PROMETHEUS_METRICS_ENABLED = config("PROMETHEUS_METRICS_ENABLED", default=True, cast=bool)
+SENTRY_DSN = config("SENTRY_DSN", default="")
+SENTRY_TRACES_SAMPLE_RATE = config("SENTRY_TRACES_SAMPLE_RATE", default=0.0, cast=float)
+SENTRY_PROFILES_SAMPLE_RATE = config("SENTRY_PROFILES_SAMPLE_RATE", default=0.0, cast=float)
+OTEL_ENABLED = config("OTEL_ENABLED", default=False, cast=bool)
+OTEL_SERVICE_NAME = config("OTEL_SERVICE_NAME", default="jahadara-api")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "request_id": {
+            "()": "apps.core.middleware.RequestIDLogFilter",
+        },
+    },
+    "formatters": {
+        "verbose": {
+            "format": "{asctime} [{levelname}] [{request_id}] {name}: {message}",
+            "style": "{",
+        },
+        "simple": {
+            "format": "[{levelname}] [{request_id}] {message}",
+            "style": "{",
+        },
+        "json": {
+            "()": "apps.core.logging.JSONLogFormatter",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json" if LOG_FORMAT == "json" else "verbose",
+            "filters": ["request_id"],
+        },
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+        "apps": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "apps.core": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "apps.core.cache": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "apps.authentication": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "apps.audit_logs": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "apps.madadkar": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "celery": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "celery.beat": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "celery.worker": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}
+
+# ============================================================================
+# Cache Configuration
+# ============================================================================
+
+CACHE_BACKEND = config("CACHE_BACKEND", default="locmem")
+
+if CACHE_BACKEND == "redis":
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": REDIS_URL,
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SERIALIZER": "django_redis.serializers.json.JSONSerializer",
+                "COMPRESSOR": "django_redis.compressors.zlib.ZlibCompressor",
+                "CONNECTION_POOL_KWARGS": {
+                    "max_connections": 50,
+                    "retry_on_timeout": True,
+                },
+                "IGNORE_EXCEPTIONS": True,
+            },
+            "KEY_PREFIX": "jahadara",
+            "TIMEOUT": 300,
+        },
+    }
+
+    DJANGO_REDIS_IGNORE_EXCEPTIONS = True
+    DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
+
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "jahadara-locmem",
+            "TIMEOUT": 300,
+        },
+    }
+
+# ============================================================================
+# Celery Configuration
+# ============================================================================
+
+CELERY_BROKER_URL = config("CELERY_BROKER_URL", default=REDIS_URL)
+CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default=CELERY_BROKER_URL)
+
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = USE_TZ
+
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_SEND_SENT_EVENT = True
+CELERY_WORKER_SEND_TASK_EVENTS = True
+
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+CELERY_TASK_TIME_LIMIT = 60 * 30
+CELERY_TASK_SOFT_TIME_LIMIT = 60 * 25
+CELERY_RESULT_EXPIRES = 60 * 60 * 24
+
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_WORKER_MAX_TASKS_PER_CHILD = 100
+
+CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_ROUTES = {
+    "apps.madadkar.tasks.expire_stale_participations_task": {"queue": "madadkar"},
+    "apps.madadkar.tasks.close_expired_campaigns_task": {"queue": "madadkar"},
+    "apps.madadkar.tasks.generate_financial_control_snapshot_task": {"queue": "madadkar"},
+    "apps.support_desk.tasks.mark_support_sla_breaches_task": {"queue": "support"},
+    "apps.support_desk.tasks.cleanup_stale_support_drafts_task": {"queue": "support"},
+    "apps.support_desk.tasks.daily_support_digest_task": {"queue": "support"},
+    "apps.notifications.tasks.dispatch_notification_event_task": {"queue": "default"},
+}
+
+
+CELERY_BEAT_SCHEDULE = {
+    "madadkar-expire-stale-participations-every-5-minutes": {
+        "task": "apps.madadkar.tasks.expire_stale_participations_task",
+        "schedule": crontab(minute="*/5"),
+    },
+    "madadkar-close-expired-campaigns-every-10-minutes": {
+        "task": "apps.madadkar.tasks.close_expired_campaigns_task",
+        "schedule": crontab(minute="*/10"),
+    },
+    "madadkar-financial-control-daily": {
+        "task": "apps.madadkar.tasks.generate_financial_control_snapshot_task",
+        "schedule": crontab(minute=30, hour=6),
+    },
+    "support-mark-sla-breaches-every-5-minutes": {
+        "task": "apps.support_desk.tasks.mark_support_sla_breaches_task",
+        "schedule": crontab(minute="*/5"),
+    },
+    "support-cleanup-stale-drafts-daily": {
+        "task": "apps.support_desk.tasks.cleanup_stale_support_drafts_task",
+        "schedule": crontab(minute=20, hour=2),
+    },
+    "support-daily-digest": {
+        "task": "apps.support_desk.tasks.daily_support_digest_task",
+        "schedule": crontab(minute=0, hour=8),
+    },
+}
+
+
+# ============================================================================
+# Madadkar (Charitable Crowdfunding) Configuration
+# ============================================================================
+
+# Payment provider — "sandbox" در development، "zarinpal" یا دیگر providerها در production
+MADADKAR_PAYMENT_PROVIDER = config(
+    "MADADKAR_PAYMENT_PROVIDER",
+    default="sandbox",
+)
+
+# Base URL برای callback پرداخت (بدون trailing slash)
+MADADKAR_PAYMENT_CALLBACK_BASE_URL = config(
+    "MADADKAR_PAYMENT_CALLBACK_BASE_URL",
+    default="http://127.0.0.1:8000",
+)
+
+# مدت زمان معتبر بودن یک تراکنش PENDING (دقیقه) — بعد از این مدت expire می‌شود
+MADADKAR_PAYMENT_TIMEOUT_MINUTES = config(
+    "MADADKAR_PAYMENT_TIMEOUT_MINUTES",
+    default=15,
+    cast=int,
+)
+
+# تنظیمات Zarinpal
+MADADKAR_ZARINPAL_MERCHANT_ID = config(
+    "MADADKAR_ZARINPAL_MERCHANT_ID",
+    default="",
+)
+MADADKAR_ZARINPAL_SANDBOX = config(
+    "MADADKAR_ZARINPAL_SANDBOX",
+    default=True,
+    cast=bool,
+)
+
+# ============================================================================
+# Observability bootstrap (optional, env-driven)
+# ============================================================================
+
+bootstrap_observability(
+    sentry_dsn=SENTRY_DSN,
+    sentry_environment=("production" if not DEBUG else "development"),
+    sentry_traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
+    sentry_profiles_sample_rate=SENTRY_PROFILES_SAMPLE_RATE,
+    otel_enabled=OTEL_ENABLED,
+    otel_service_name=OTEL_SERVICE_NAME,
+)
