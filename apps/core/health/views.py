@@ -211,7 +211,7 @@ class DetailedHealthView(APIView):
         summary="Detailed health check",
         description=(
             "بررسی جامع وضعیت کامپوننت‌های سیستم.\n\n"
-            "شامل readiness checks و diagnosticهای تکمیلی مثل Tabyin sync.\n"
+            "شامل readiness checks و diagnosticهای تکمیلی مثل media، audit و provider readiness.\n"
             "خروجی secret-safe است و credential/traceback خام نشان نمی‌دهد."
         ),
         responses={

@@ -12,7 +12,7 @@ Health Check Functions — reusable operational diagnostics.
 طراحی این ماژول برای production observability است:
 - liveness نباید dependency خارجی را چک کند.
 - readiness باید dependencyهای critical را چک کند.
-- detailed health علاوه بر dependencyها، diagnosticهای non-critical مثل Tabyin sync
+- detailed health علاوه بر dependencyها، diagnosticهای non-critical مثل media/audit/provider readiness
   را هم گزارش می‌کند.
 - هیچ URL کامل، credential، token یا exception raw نباید در خروجی health leak شود.
 """

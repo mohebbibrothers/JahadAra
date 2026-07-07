@@ -2,36 +2,31 @@ openapi: 3.0.3
 info:
   title: جهادآرا — API Documentation
   version: 2.0.0
-  description: "## مستندات API پروژه جهادآرا\n\nاین داکیومنت تمام endpointهای backend
-    پروژه جهادآرا را شامل می‌شود.\n\n---\n\n### \U0001F3D7 معماری پاسخ‌ها\n\nتمام
-    پاسخ‌های موفق در یک **envelope استاندارد** قرار می‌گیرند:\n\n```json\n{\n  \"success\":
-    true,\n  \"status_code\": 200,\n  \"message\": \"عملیات با موفقیت انجام شد.\",\n
-    \ \"data\": { ... }\n}\n```\n\nتمام پاسخ‌های ناموفق نیز فرمت یکسانی دارند:\n\n```json\n{\n
-    \ \"success\": false,\n  \"status_code\": 400,\n  \"message\": \"درخواست نامعتبر
-    است.\",\n  \"errors\": { ... }\n}\n```\n\n---\n\n### \U0001F510 احراز هویت (نسخه
-    ۲ — چندشناسه‌ای)\n\nاین API از **JWT (JSON Web Token)** و **سیستم احراز هویت چندشناسه‌ای**
-    استفاده می‌کند.\n\n**روش‌های ثبت‌نام و ورود:**\n- ثبت‌نام با **ایمیل یا شماره
-    موبایل** از طریق `/api/v1/auth/signup/request/`\n- ورود با **رمز عبور** از طریق
-    `/api/v1/auth/login/password/`\n- ورود با **کد یکبارمصرف** از طریق `/api/v1/auth/login/otp/request/`\n-
-    بروزرسانی توکن با `/api/v1/auth/token/refresh/`\n\n**مدیریت شناسه:**\n- اتصال
-    شناسه ثانویه (ایمیل یا موبایل) از طریق `/api/v1/auth/identifiers/add/request/`\n-
-    تغییر شناسه اصلی از طریق `/api/v1/auth/identifiers/make-primary/`\n\n> ⚠️ endpointهای
-    نسخه ۱ (مثل `/register/` و `/login/`) هنوز فعال هستند ولی **منسوخ شده‌اند** و
-    در نسخه‌های آینده حذف خواهند شد.\n\n---\n\n### \U0001F4E6 ماژول‌های پروژه\n\n-
-    **احراز هویت** — ثبت‌نام چندشناسه‌ای، ورود، مدیریت شناسه، بازیابی رمز\n- **گزارشات
-    مردمی** — ثبت گزارش و مدیریت موضوعات\n- **جهاد تبیین** — همگام‌سازی محتوا از منبع
-    خارجی و نمایش گالری\n- **جایزه‌ای برای عدالت (R4J)** — پروفایل مجرمین، گزارشات
-    تکمیلی و جوایز اعلامی\n- **مددکار** — مشارکت خیریه سهم‌محور با اتصال به درگاه
-    پرداخت\n- **لاگ فعالیت** — ثبت فعالیت‌های حساس سیستم\n\n---\n\n### \U0001F6A6
-    محدودیت‌های نرخ (Rate Limiting)\n\nهر endpoint بسته به نوعش throttle مخصوص خود
-    را دارد. در صورت برخورد به `429 Too Many Requests`، چند ثانیه صبر کرده و دوباره
-    تلاش کنید.\n\n---\n\n### \U0001F6E1 امنیت\n\n- **Anti-abuse:** honeypot detection،
-    global OTP guard، constant-time responses\n- **Timing-attack mitigation:** dummy
-    hash path در authentication backend\n- **Enumeration-safe:** endpointهای forgot
-    password و login OTP وجود یا عدم وجود حساب را افشا نمی‌کنند\n- **High-trust operations:**
-    عملیات حساس مثل تعیین جایزه نیازمند احراز هویت کامل (ایمیل + موبایل) و تکمیل پروفایل
-    هستند\n- **Payment safety:** رزرو سهم با select_for_update، idempotent verify،
-    expire خودکار تراکنش‌های راکد"
+  description: |-
+    ## مستندات API پروژه جهادآرا
+
+    جهادآرا یک backend متمرکز برای دو دامنه اصلی مددکار و پشتیبانی است.
+
+    ### معماری پاسخ‌ها
+
+    تمام پاسخ‌های موفق و ناموفق با envelope استاندارد برمی‌گردند تا کلاینت قرارداد یکسان داشته باشد.
+
+    ### احراز هویت
+
+    API از JWT، OTP، مدیریت شناسه، session management و risk signals پشتیبانی می‌کند.
+
+    ### دامنه‌های فعال
+
+    - Core: health, metrics, response envelope, storage, performance contracts
+    - Authentication: signup/login/OTP/JWT/session/risk
+    - Audit Logs: forensic audit trail و hash chain
+    - Notifications: notification events/deliveries/preferences
+    - Madadkar: campaign, payment, refund, adjustment, reconciliation, receipts, disbursement, transparency
+    - Support Desk: ticketing, SLA, business calendar, assignment, KB, smart replies, exports
+
+    ### امنیت عملیاتی
+
+    عملیات حساس audit می‌شوند، پرداخت‌ها idempotent verify دارند، سهم‌ها با transaction/lock رزرو می‌شوند، و endpointهای پشتیبانی مالکیت و سطح دسترسی را enforce می‌کنند.
   contact:
     name: تیم توسعه جهادآرا
     email: m.h.mohebbi.1386@gmail.com
@@ -1702,7 +1697,7 @@ paths:
       description: |-
         بررسی جامع وضعیت کامپوننت‌های سیستم.
 
-        شامل readiness checks و diagnosticهای تکمیلی مثل Tabyin sync.
+        شامل readiness checks و diagnosticهای تکمیلی مثل media، audit و provider readiness.
         خروجی secret-safe است و credential/traceback خام نشان نمی‌دهد.
       summary: Detailed health check
       tags:

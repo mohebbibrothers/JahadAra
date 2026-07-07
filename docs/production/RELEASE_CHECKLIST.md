@@ -1,4 +1,4 @@
-# Release Checklist
+# Release Checklist — JahadAra
 
 ## 1. Before merge/deploy
 
@@ -15,8 +15,10 @@ pip-audit
 bandit
 detect-secrets
 ruff
-migration drift
-OpenAPI schema
+Django system check
+Django deploy check
+migration drift check
+OpenAPI schema validation
 coverage threshold
 full tests
 ```
@@ -40,19 +42,19 @@ manual smoke checklist
 - Prefer backward-compatible migrations.
 - Avoid destructive migrations without backup.
 - For high-risk migrations, run staging restore drill first.
+- Run `python manage.py makemigrations --check --dry-run` before deploy.
 
 ## 4. Smoke tests by app
 
 ```text
-Auth: signup/login/OTP/profile
-Public reports: subject list + report tracking
-Tabyin: public list + manual incremental sync
-Audit logs: admin log list
-R4J: public criminal list + user report
-Madadkar: campaign list + sandbox payment flow
-LMS: course list + enrollment + certificate verify
-Kindness Wall: listings + reveal contact auth boundary
-Support Desk: create/submit/reply ticket
+Auth: signup/login/OTP/profile/session revoke
+Audit: admin log list + forensic export command
+Notifications: user notification list/preferences
+Madadkar: campaign list + sandbox payment flow + receipt verify
+Madadkar Admin: refunds + adjustments + reconciliation + disbursement + financial controls
+Support Desk: create/submit/reply ticket + timeline
+Support Admin: assignment recommendation + auto-assign + smart replies + KB publish/archive
+Core: health/ready/detailed + metrics
 ```
 
 ## 5. Rollback checklist
@@ -63,4 +65,5 @@ database backup available
 migration reversibility known
 provider credentials unchanged or reversible
 health endpoints green after rollback
+worker/beat queues healthy after rollback
 ```

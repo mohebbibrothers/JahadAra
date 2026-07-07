@@ -154,7 +154,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 # ============================================================
 
 #: فیلدهایی که برای «پروفایل کامل» الزامی هستند — مرجع رسمی برای
-#: permissionهای high-trust مثل R4J bounty.
+#: permissionهای high-trust در دامنه‌های مالی/پشتیبانی.
 
 
 class AuthSession(BaseModel):

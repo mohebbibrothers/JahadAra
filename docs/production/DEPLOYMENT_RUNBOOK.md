@@ -2,27 +2,14 @@
 
 ## 1. Pre-deployment gate
 
-Every deployment must pass:
+Every deployment must pass locally or in CI:
 
 ```bash
 git status --short --branch
 make verify
 ```
 
-This includes:
-
-```text
-pip check
-pip-audit
-bandit
-detect-secrets
-ruff
-Django check
-deploy check
-migration drift check
-OpenAPI validation
-pytest with coverage threshold
-```
+This includes dependency checks, security scans, lint, Django checks, migration drift detection, OpenAPI validation and the pytest coverage gate.
 
 ## 2. Build image
 
@@ -30,35 +17,27 @@ pytest with coverage threshold
 docker-compose build web worker beat
 ```
 
-Production image uses:
-
-```text
-multi-stage build
-wheel cache stage
-tini
-gosu privilege drop
-readiness healthcheck
-non-root runtime after entrypoint bootstrap
-```
+The production image uses a multi-stage Dockerfile, wheel build stage, `tini`, `gosu` privilege drop, readiness healthcheck and non-root runtime after entrypoint bootstrap.
 
 ## 3. Deploy order
 
 1. Provision/verify PostgreSQL.
 2. Provision/verify Redis.
 3. Configure `.env` from `ENVIRONMENT_MATRIX.md`.
-4. Build and publish image.
+4. Build and publish the image.
 5. Run web with `RUN_MIGRATIONS=1` exactly once per release.
 6. Run collectstatic if static assets changed.
-7. Start worker and beat.
-8. Verify health endpoints.
-9. Verify metrics endpoint.
-10. Run smoke tests.
+7. Start worker with queues `default,madadkar,support`.
+8. Start beat.
+9. Verify health endpoints.
+10. Verify metrics endpoint.
+11. Run app smoke tests.
 
 ## 4. Docker compose local production-like
 
 ```bash
 cp .env.example .env
-# edit .env
+# edit .env and set POSTGRES_PASSWORD / SECRET_KEY
 POSTGRES_PASSWORD=<strong-password> docker-compose up --build -d
 ```
 
@@ -74,18 +53,17 @@ curl -fsS http://127.0.0.1:8000/api/v1/metrics/
 Manual app smoke:
 
 ```text
-Auth signup/login OTP flow
-Tabyin public content list
-Madadkar public campaigns
-LMS public courses
-Kindness Wall public listings
-Support Desk authenticated ticket creation
-Admin dashboard access
+Auth signup/login/OTP/profile
+Madadkar public campaign list/detail
+Madadkar sandbox participate/payment verify flow
+Madadkar admin refund/adjustment/reconciliation visibility
+Support Desk authenticated ticket create/submit/reply flow
+Support admin assignment/SLA/smart replies/knowledge base visibility
+Audit log admin list/export
+Notification list/preferences
 ```
 
 ## 6. Rollback
-
-Rollback must be planned before deployment.
 
 1. Keep previous image tag.
 2. Check whether migrations are backward-compatible.
@@ -95,7 +73,7 @@ Rollback must be planned before deployment.
 
 ## 7. Post-deployment monitoring
 
-Watch for:
+Watch:
 
 ```text
 HTTP 5xx rate
@@ -106,6 +84,7 @@ Redis latency
 SLA breach spike
 payment failures
 OTP delivery failures
+audit chain errors
 ```
 
 Use:

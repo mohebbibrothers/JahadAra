@@ -26,7 +26,7 @@
 
 ## 1. هدف پروژه
 
-**JahadAra** یک backend حرفه‌ای و production-grade است که از پروژه Setad Jang با دقت استخراج و برای دو دامنه ضروری این محصول متمرکز شده است:
+**JahadAra** یک backend حرفه‌ای و production-grade است که با الگوی enterprise داخلی و تمرکز روی دو دامنه ضروری این محصول ساخته شده است:
 
 ```text
 Madadkar      → مدیریت کمک، کمپین، پرداخت، رسید، تطبیق مالی، ریسک و شفافیت
@@ -62,7 +62,7 @@ apps/madadkar        → دامنه مددکار با تمام جزئیات ما
 apps/support_desk    → دامنه تیکت/پشتیبانی با SLA و KB و smart replies
 ```
 
-اپ‌های غیرضروری Setad Jang مثل R4J، LMS، Tabyin، Kindness Wall، Public Reports، Activity و Command Center در این پروژه اضافه نشده‌اند.
+اپ‌های غیرضروری مثل R4J، LMS، Tabyin، Kindness Wall، Public Reports، Activity و Command Center عمداً در این پروژه اضافه نشده‌اند.
 
 ---
 
@@ -325,7 +325,7 @@ GET /api/v1/notifications/admin/templates/
 
 ## 9. Madadkar — مددکار مالی/خیریه
 
-Madadkar در JahadAra با همان سطح Setad Jang منتقل شده است.
+Madadkar در JahadAra با سطح enterprise کامل پیاده‌سازی شده است.
 
 ### قابلیت‌ها
 
@@ -399,7 +399,7 @@ python manage.py generate_madadkar_financial_control
 
 ## 10. Support Desk — تیکت و پشتیبانی
 
-Support Desk با همان سطح Setad Jang منتقل شده است.
+Support Desk با سطح enterprise کامل پیاده‌سازی شده است.
 
 ### قابلیت‌ها
 
@@ -521,4 +521,139 @@ JahadAra فقط دو دامنه اصلی دارد، اما همان دو دام�
 
 ```text
 کمتر، اما عمیق‌تر؛ بدون اپ اضافه، بدون shortcut، با audit، تست، schema و runtime production-ready.
+```
+
+---
+
+## 13. Production Deployment Playbook کامل
+
+برای دیپلوی نهایی روی سرور، ترتیب پیشنهادی این است:
+
+```text
+1. provision کردن PostgreSQL production
+2. provision کردن Redis production
+3. ساخت bucket/object storage یا تصمیم آگاهانه برای local media
+4. تنظیم DNS و reverse proxy/TLS
+5. تنظیم env از روی .env.example و docs/production/ENVIRONMENT_MATRIX.md
+6. اجرای make verify روی همان commit
+7. build image
+8. اجرای migration فقط یک‌بار در release
+9. اجرای collectstatic
+10. بالا آوردن web/worker/beat
+11. تست health/ready/detailed/metrics
+12. تست smoke مددکار و پشتیبانی
+13. فعال‌سازی monitoring/logging/backup
+```
+
+### حداقل envهای production
+
+```env
+DJANGO_SETTINGS_MODULE=config.settings.production
+DEBUG=False
+SECRET_KEY=<strong-secret>
+JWT_SIGNING_KEY=<separate-strong-secret>
+ALLOWED_HOSTS=jahadara.example.com
+CORS_ALLOWED_ORIGINS=https://jahadara.example.com
+DATABASE_ENGINE=postgres
+POSTGRES_DB=jahadara
+POSTGRES_USER=jahadara
+POSTGRES_PASSWORD=<strong-password>
+POSTGRES_HOST=<postgres-host>
+CACHE_BACKEND=redis
+REDIS_URL=redis://<redis-host>:6379/1
+CELERY_BROKER_URL=redis://<redis-host>:6379/2
+CELERY_RESULT_BACKEND=redis://<redis-host>:6379/2
+LOG_FORMAT=json
+```
+
+### Smoke test نهایی مددکار
+
+```text
+1. login یا signup test user
+2. مشاهده لیست campaignهای public
+3. ایجاد campaign توسط admin در staging
+4. publish campaign
+5. participate با sandbox provider
+6. verify payment
+7. مشاهده receipt
+8. verify receipt public endpoint
+9. تست refund request/admin action
+10. تست reconciliation import
+11. تست disbursement flow
+12. تست transparency endpoint
+13. تولید financial control snapshot
+```
+
+### Smoke test نهایی پشتیبانی
+
+```text
+1. ساخت department/category/type توسط admin
+2. ساخت ticket draft توسط user
+3. submit ticket
+4. محاسبه SLA
+5. admin assignment recommendation
+6. auto-assign
+7. admin reply
+8. user reply
+9. smart replies generation/use
+10. knowledge article publish/use
+11. close/resolution flow
+12. satisfaction submit
+13. export tickets/messages/SLA/CSAT
+```
+
+### Production monitoring checklist
+
+```text
+/api/v1/health/ready/ باید ok باشد
+/api/v1/health/detailed/ نباید error داشته باشد
+/api/v1/metrics/ باید scrape شود
+Celery worker باید queueهای default,madadkar,support را consume کند
+Celery beat باید scheduled jobs را dispatch کند
+Sentry/structured logs باید request_id داشته باشند
+backup database/media باید تست restore داشته باشد
+```
+
+---
+
+## 14. GitHub Actions / CI
+
+CI در مسیر زیر تعریف شده است:
+
+```text
+.github/workflows/ci.yml
+```
+
+روی push و pull request به `main` اجرا می‌شود و همان quality gate لوکال را enforce می‌کند:
+
+```bash
+make verify
+```
+
+هیچ releaseای نباید بدون green بودن CI deploy شود.
+
+---
+
+## 15. مرز دامنه‌ها و دلیل نبودن اپ‌های اضافه
+
+JahadAra عمداً platform کوچک‌تر اما عمیق‌تر است. هر کدی که مستقیماً برای مددکار، پشتیبانی یا زیرساخت لازم این دو نباشد، وارد پروژه نشده است. بنابراین دامنه‌های فعال فقط این‌ها هستند:
+
+```text
+core
+authentication
+audit_logs
+notifications
+madadkar
+support_desk
+```
+
+این تصمیم باعث می‌شود:
+
+```text
+سطح حمله کمتر شود
+schema خلوت‌تر بماند
+migrationها قابل فهم‌تر باشند
+CI سریع‌تر باشد
+نگه‌داری production ساده‌تر باشد
+تمرکز محصول روی مالی/پشتیبانی حفظ شود
 ```
